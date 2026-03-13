@@ -1,0 +1,22 @@
+# Core dependencies for Red Zone Monitoring System
+opencv-python>=4.8.0
+numpy>=1.24.0
+ultralytics>=8.0.0
+
+# Testing dependencies
+pytest>=7.4.0
+hypothesis>=6.82.0
+pytest-cov>=4.1.0
+
+# Utility dependencies
+dataclasses-json>=0.6.0
+pyyaml>=6.0
+
+# Optional dependencies for enhanced functionality
+matplotlib>=3.7.0  # For visualization and debugging
+scipy>=1.11.0      # For advanced mathematical operations
+
+# Development dependencies (optional)
+black>=23.0.0      # Code formatting
+flake8>=6.0.0      # Linting
+mypy>=1.5.0        # Type checking
