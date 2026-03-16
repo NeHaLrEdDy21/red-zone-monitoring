@@ -14,6 +14,7 @@ import logging
 
 from .data_models import CameraIntrinsics, CameraPose
 from .interfaces import CoordinateTransformerInterface
+from ..utils.error_handling import get_error_handler, ComponentStatus
 
 
 logger = logging.getLogger(__name__)
@@ -43,11 +44,25 @@ class CoordinateTransformer(CoordinateTransformerInterface):
         self.intrinsics = camera_intrinsics
         self.display_scale_x = 1.0
         self.display_scale_y = 1.0
-        self._camera_matrix = self.intrinsics.to_matrix()
         
-        logger.info(f"CoordinateTransformer initialized with intrinsics: "
-                   f"fx={self.intrinsics.fx}, fy={self.intrinsics.fy}, "
-                   f"cx={self.intrinsics.cx}, cy={self.intrinsics.cy}")
+        # Initialize error handling
+        self.error_handler = get_error_handler()
+        self.error_handler.register_component("CoordinateTransformer", is_critical=True, max_recovery_attempts=2)
+        self.error_handler.register_recovery_strategy("CoordinateTransformer", self._recover_transformer)
+        
+        # Setup logging
+        self.logger = logging.getLogger("CoordinateTransformer")
+        
+        try:
+            with self.error_handler.handle_component_operation("CoordinateTransformer", "matrix_initialization"):
+                self._camera_matrix = self.intrinsics.to_matrix()
+        except Exception as e:
+            self.logger.error(f"Failed to initialize camera matrix: {e}")
+            raise RuntimeError(f"CoordinateTransformer initialization failed: {e}")
+        
+        self.logger.info(f"CoordinateTransformer initialized with intrinsics: "
+                        f"fx={self.intrinsics.fx}, fy={self.intrinsics.fy}, "
+                        f"cx={self.intrinsics.cx}, cy={self.intrinsics.cy}")
     
     def set_display_scale(self, original_size: Tuple[int, int], 
                          display_size: Tuple[int, int]) -> None:
@@ -126,50 +141,68 @@ class CoordinateTransformer(CoordinateTransformerInterface):
             
         Requirements: 4.1, 4.2, 7.1, 7.2, 8.2
         """
-        if not self.validate_transformation_matrices(camera_pose):
-            raise ValueError("Invalid camera pose matrices")
+        # Check if component is operational
+        if not self.error_handler.is_component_operational("CoordinateTransformer"):
+            self.logger.warning("CoordinateTransformer not operational, using fallback")
+            # Return a fallback coordinate (origin)
+            return (0.0, 0.0, z_plane)
         
-        x_img, y_img = image_point
-        
-        # Convert to homogeneous coordinates
-        image_homogeneous = np.array([[x_img], [y_img], [1.0]])
-        
-        # Apply inverse camera intrinsics to get normalized camera coordinates
         try:
-            camera_inv = np.linalg.inv(self._camera_matrix)
-            normalized_coords = camera_inv @ image_homogeneous
-        except np.linalg.LinAlgError:
-            raise ValueError("Camera matrix is singular")
-        
-        # Create ray direction in camera coordinates
-        ray_direction = normalized_coords.flatten()
-        ray_direction = ray_direction / np.linalg.norm(ray_direction)
-        
-        # Transform ray to world coordinates using camera pose
-        # World ray = R^T * camera_ray (since R is rotation matrix, R^T = R^-1)
-        R = camera_pose.rotation_matrix
-        t = camera_pose.translation_vector.flatten()
-        
-        world_ray_direction = R.T @ ray_direction
-        world_ray_origin = R.T @ (-t)  # Camera position in world coordinates
-        
-        # Intersect ray with z-plane
-        # Ray equation: P = origin + t * direction
-        # For z-plane: P_z = z_plane
-        # Solve: origin_z + t * direction_z = z_plane
-        if abs(world_ray_direction[2]) < 1e-6:
-            # Ray is parallel to z-plane
-            raise ValueError("Ray is parallel to z-plane, cannot compute intersection")
-        
-        t_intersect = (z_plane - world_ray_origin[2]) / world_ray_direction[2]
-        
-        # Calculate world intersection point
-        world_point = world_ray_origin + t_intersect * world_ray_direction
-        
-        logger.debug(f"Image point ({x_img:.2f}, {y_img:.2f}) -> "
-                    f"World point ({world_point[0]:.3f}, {world_point[1]:.3f}, {world_point[2]:.3f})")
-        
-        return (world_point[0], world_point[1], world_point[2])
+            with self.error_handler.handle_component_operation("CoordinateTransformer", "image_to_world_projection"):
+                if not self.validate_transformation_matrices(camera_pose):
+                    raise ValueError("Invalid camera pose matrices")
+                
+                x_img, y_img = image_point
+                
+                # Convert to homogeneous coordinates
+                image_homogeneous = np.array([[x_img], [y_img], [1.0]])
+                
+                # Apply inverse camera intrinsics to get normalized camera coordinates
+                try:
+                    camera_inv = np.linalg.inv(self._camera_matrix)
+                    normalized_coords = camera_inv @ image_homogeneous
+                except np.linalg.LinAlgError:
+                    raise ValueError("Camera matrix is singular")
+                
+                # Create ray direction in camera coordinates
+                ray_direction = normalized_coords.flatten()
+                ray_direction = ray_direction / np.linalg.norm(ray_direction)
+                
+                # Transform ray to world coordinates using camera pose
+                # World ray = R^T * camera_ray (since R is rotation matrix, R^T = R^-1)
+                R = camera_pose.rotation_matrix
+                t = camera_pose.translation_vector.flatten()
+                
+                world_ray_direction = R.T @ ray_direction
+                world_ray_origin = R.T @ (-t)  # Camera position in world coordinates
+                
+                # Intersect ray with z-plane
+                # Ray equation: P = origin + t * direction
+                # For z-plane: P_z = z_plane
+                # Solve: origin_z + t * direction_z = z_plane
+                if abs(world_ray_direction[2]) < 1e-6:
+                    # Ray is parallel to z-plane
+                    raise ValueError("Ray is parallel to z-plane, cannot compute intersection")
+                
+                t_intersect = (z_plane - world_ray_origin[2]) / world_ray_direction[2]
+                
+                # Calculate world intersection point
+                world_point = world_ray_origin + t_intersect * world_ray_direction
+                
+                self.logger.debug(f"Image point ({x_img:.2f}, {y_img:.2f}) -> "
+                            f"World point ({world_point[0]:.3f}, {world_point[1]:.3f}, {world_point[2]:.3f})")
+                
+                return (world_point[0], world_point[1], world_point[2])
+                
+        except Exception as e:
+            # Report error to error handler
+            operational = self.error_handler.report_error("CoordinateTransformer", e, "image_to_world_projection")
+            
+            if not operational:
+                self.logger.error(f"CoordinateTransformer failed, using fallback coordinates")
+            
+            # Return fallback coordinates
+            return (0.0, 0.0, z_plane)
     
     def world_to_image_coords(self, world_point: Tuple[float, float, float],
                              camera_pose: CameraPose) -> Tuple[float, float]:
@@ -332,9 +365,42 @@ class CoordinateTransformer(CoordinateTransformerInterface):
         Args:
             intrinsics: New camera intrinsic parameters
         """
-        self.intrinsics = intrinsics
-        self._camera_matrix = self.intrinsics.to_matrix()
+        try:
+            with self.error_handler.handle_component_operation("CoordinateTransformer", "intrinsics_update"):
+                self.intrinsics = intrinsics
+                self._camera_matrix = self.intrinsics.to_matrix()
+                
+                self.logger.info(f"Camera intrinsics updated: "
+                           f"fx={self.intrinsics.fx}, fy={self.intrinsics.fy}, "
+                           f"cx={self.intrinsics.cx}, cy={self.intrinsics.cy}")
+        except Exception as e:
+            self.error_handler.report_error("CoordinateTransformer", e, "intrinsics_update")
+            raise
+    
+    def _recover_transformer(self) -> bool:
+        """
+        Attempt to recover coordinate transformer from failure.
         
-        logger.info(f"Camera intrinsics updated: "
-                   f"fx={self.intrinsics.fx}, fy={self.intrinsics.fy}, "
-                   f"cx={self.intrinsics.cx}, cy={self.intrinsics.cy}")
+        Returns:
+            True if recovery successful, False otherwise
+        """
+        try:
+            self.logger.info("Attempting CoordinateTransformer recovery...")
+            
+            # Reinitialize camera matrix
+            self._camera_matrix = self.intrinsics.to_matrix()
+            
+            # Reset display scaling
+            self.display_scale_x = 1.0
+            self.display_scale_y = 1.0
+            
+            # Test matrix operations
+            test_matrix = np.eye(3)
+            _ = np.linalg.inv(test_matrix)
+            
+            self.logger.info("CoordinateTransformer recovery successful")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"CoordinateTransformer recovery failed: {e}")
+            return False

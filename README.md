@@ -5,10 +5,11 @@ An enterprise-grade computer vision solution for industrial safety monitoring th
 ## Features
 
 - **Real-time Person Detection**: YOLOv8-based person detection with configurable confidence thresholds
-- **Visual SLAM**: Robust camera pose estimation using ORB features and enhanced matching
+- **Advanced Visual SLAM**: ORB-SLAM3 integration with mapping, loop closure, and relocalization
 - **Interactive Zone Drawing**: Click-to-draw red zone definition with accurate coordinate conversion
 - **World Coordinate Storage**: Zones stored in world coordinates, independent of camera movement
 - **Intrusion Detection**: Real-time monitoring with immediate alerts and confirmation mechanisms
+- **Map Persistence**: Save and load SLAM maps for consistent tracking across sessions
 - **Modular Architecture**: Clean separation of concerns with well-defined interfaces
 - **Comprehensive Testing**: Both unit tests and property-based tests for reliability
 
@@ -18,7 +19,7 @@ The system follows a modular design with clear interfaces:
 
 - **Core Components**: Data models and abstract interfaces
 - **Detection**: YOLO-based person detection
-- **SLAM**: Visual odometry for camera pose estimation  
+- **SLAM**: ORB-SLAM3 for robust visual SLAM with mapping and loop closure
 - **Tracking**: Multi-object person tracking across frames
 - **Coordinate Transformation**: Mathematical coordinate system conversions
 - **Zone Management**: Interactive zone creation and storage
@@ -32,6 +33,24 @@ The system follows a modular design with clear interfaces:
 - Python 3.8 or higher
 - OpenCV 4.8.0 or higher
 - CUDA-capable GPU (recommended for real-time performance)
+
+### ORB-SLAM3 Setup (Recommended)
+
+For production-grade SLAM capabilities:
+
+```bash
+# Install system dependencies (Ubuntu/Debian)
+sudo apt install -y cmake build-essential libeigen3-dev libopencv-dev libpangolin-dev
+
+# Install Python packages
+pip install orbslam3-python pangolin
+
+# Download ORB vocabulary
+mkdir -p config
+wget -O config/ORBvoc.txt https://github.com/UZ-SLAMLab/ORB_SLAM3/raw/master/Vocabulary/ORBvoc.txt
+```
+
+See `config/setup_orbslam3.md` for detailed setup instructions.
 
 ### Install from Source
 
@@ -50,20 +69,36 @@ pip install opencv-python numpy ultralytics pytest hypothesis
 
 ## Quick Start
 
+### Test ORB-SLAM3 Integration
+
+```bash
+# Test the SLAM system
+python test_orbslam3_integration.py
+```
+
+This will test both ORB-SLAM3 (if available) and the fallback implementation.
+
 ### Basic Usage
 
 ```python
-from rzms import SystemConfiguration
-from rzms.utils import create_default_config, setup_logger
+from rzms.components.slam import SLAMSystem
+from rzms.core.data_models import CameraIntrinsics
 
-# Set up logging
-logger = setup_logger("rzms", level="INFO")
+# Camera calibration (replace with your values)
+intrinsics = CameraIntrinsics(
+    fx=525.0, fy=525.0,
+    cx=320.0, cy=240.0,
+    k1=0.0, k2=0.0, p1=0.0, p2=0.0
+)
 
-# Create default configuration
-config = create_default_config()
+# Initialize SLAM (uses ORB-SLAM3 if available)
+slam = SLAMSystem(camera_intrinsics=intrinsics)
 
-# Run the system (implementation in progress)
-# rzms.main.run(config)
+# Process video frames
+for frame in video_frames:
+    result = slam.process_frame(frame)
+    if result.pose:
+        print(f"Camera position: {result.pose.translation_vector}")
 ```
 
 ### Configuration

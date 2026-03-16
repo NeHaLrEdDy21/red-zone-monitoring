@@ -1,0 +1,91 @@
+{
+  "version": "1.0",
+  "saved": "2026-03-16T15:19:54.549339",
+  "zones": [
+    {
+      "zone_id": "batch1_zone1",
+      "world_points": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0
+        ]
+      ],
+      "created_timestamp": 1773654594.4881868,
+      "name": "Red Zone"
+    },
+    {
+      "zone_id": "batch1_zone2",
+      "world_points": [
+        [
+          2.0,
+          0.0,
+          0.0
+        ],
+        [
+          3.0,
+          0.0,
+          0.0
+        ],
+        [
+          2.5,
+          1.0,
+          0.0
+        ]
+      ],
+      "created_timestamp": 1773654594.4881868,
+      "name": "Red Zone"
+    },
+    {
+      "zone_id": "batch2_zone1",
+      "world_points": [
+        [
+          4.0,
+          0.0,
+          0.0
+        ],
+        [
+          5.0,
+          0.0,
+          0.0
+        ],
+        [
+          5.0,
+          1.0,
+          0.0
+        ],
+        [
+          4.0,
+          1.0,
+          0.0
+        ]
+      ],
+      "created_timestamp": 1773654594.5471644,
+      "name": "Red Zone"
+    }
+  ],
+  "metadata": {
+    "total_zones": 3,
+    "zone_ids": [
+      "batch1_zone1",
+      "batch1_zone2",
+      "batch2_zone1"
+    ],
+    "saved_by": "PersistenceManager"
+  }
+}

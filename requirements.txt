@@ -3,6 +3,12 @@ opencv-python>=4.8.0
 numpy>=1.24.0
 ultralytics>=8.0.0
 
+# ORB-SLAM3 dependencies
+orbslam3-python>=0.1.0  # Python bindings for ORB-SLAM3
+pangolin>=0.6.0         # Visualization library for ORB-SLAM3
+eigen>=3.3.0            # Linear algebra library
+g2o-python>=0.0.1       # Graph optimization library
+
 # Testing dependencies
 pytest>=7.4.0
 hypothesis>=6.82.0

@@ -219,6 +219,7 @@ class SystemState:
         debug_mode: Whether debug visualization is enabled
         frame_count: Total frames processed
         fps: Current processing frame rate
+        display_zones: Zones projected to current camera view for display
     """
     current_frame: Optional[np.ndarray] = None
     camera_pose: Optional[CameraPose] = None
@@ -229,6 +230,7 @@ class SystemState:
     debug_mode: bool = False
     frame_count: int = 0
     fps: float = 0.0
+    display_zones: List[DisplayZone] = field(default_factory=list)
 
 
 @dataclass
@@ -254,7 +256,7 @@ class FrameProcessingResult:
 class SystemConfiguration:
     """
     System configuration parameters.
-    
+
     Attributes:
         camera_intrinsics: Camera calibration parameters
         yolo_confidence_threshold: Minimum confidence for person detection
@@ -264,6 +266,12 @@ class SystemConfiguration:
         performance_target_fps: Target processing frame rate
         debug_enabled: Enable debug visualizations
         log_level: Logging verbosity level
+        config_file_path: Path to configuration file
+        zone_file_path: Path to zone data file
+        log_file_path: Path to log file
+        auto_save_enabled: Enable automatic saving of configuration changes
+        log_rotation_size_mb: Log file size limit for rotation (MB)
+        log_retention_days: Number of days to retain log files
     """
     camera_intrinsics: CameraIntrinsics
     yolo_confidence_threshold: float = 0.5
@@ -273,16 +281,29 @@ class SystemConfiguration:
     performance_target_fps: float = 15.0
     debug_enabled: bool = False
     log_level: str = "INFO"
-    
+
     # SLAM-specific parameters
     slam_max_features: int = 1000
     slam_lowe_ratio: float = 0.7
     slam_ransac_threshold: float = 1.0
-    
+
     # UI parameters
     display_scale_factor: float = 1.0
     ui_response_timeout_ms: float = 100.0
-    
+
+    # File paths and persistence settings
+    config_file_path: str = "config/system_config.json"
+    zone_file_path: str = "config/zones.json"
+    log_file_path: str = "logs/rzms.log"
+    auto_save_enabled: bool = True
+    log_rotation_size_mb: int = 10
+    log_retention_days: int = 30
+
+    # Performance monitoring settings
+    performance_monitoring_enabled: bool = True
+    performance_log_interval_seconds: int = 60
+    memory_usage_warning_threshold_mb: int = 500
+
     def validate(self) -> bool:
         """Validate configuration parameters."""
         if not (0.0 <= self.yolo_confidence_threshold <= 1.0):
@@ -293,4 +314,83 @@ class SystemConfiguration:
             return False
         if self.performance_target_fps <= 0:
             return False
+        if not (0.0 < self.slam_lowe_ratio < 1.0):
+            return False
+        if self.slam_ransac_threshold <= 0:
+            return False
+        if self.log_rotation_size_mb <= 0:
+            return False
+        if self.log_retention_days <= 0:
+            return False
         return True
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert configuration to dictionary for serialization."""
+        return {
+            'camera_intrinsics': {
+                'fx': self.camera_intrinsics.fx,
+                'fy': self.camera_intrinsics.fy,
+                'cx': self.camera_intrinsics.cx,
+                'cy': self.camera_intrinsics.cy,
+                'distortion_coeffs': self.camera_intrinsics.distortion_coeffs.tolist()
+            },
+            'yolo_confidence_threshold': self.yolo_confidence_threshold,
+            'slam_min_matches': self.slam_min_matches,
+            'slam_recovery_attempts': self.slam_recovery_attempts,
+            'zone_confirmation_frames': self.zone_confirmation_frames,
+            'performance_target_fps': self.performance_target_fps,
+            'debug_enabled': self.debug_enabled,
+            'log_level': self.log_level,
+            'slam_max_features': self.slam_max_features,
+            'slam_lowe_ratio': self.slam_lowe_ratio,
+            'slam_ransac_threshold': self.slam_ransac_threshold,
+            'display_scale_factor': self.display_scale_factor,
+            'ui_response_timeout_ms': self.ui_response_timeout_ms,
+            'config_file_path': self.config_file_path,
+            'zone_file_path': self.zone_file_path,
+            'log_file_path': self.log_file_path,
+            'auto_save_enabled': self.auto_save_enabled,
+            'log_rotation_size_mb': self.log_rotation_size_mb,
+            'log_retention_days': self.log_retention_days,
+            'performance_monitoring_enabled': self.performance_monitoring_enabled,
+            'performance_log_interval_seconds': self.performance_log_interval_seconds,
+            'memory_usage_warning_threshold_mb': self.memory_usage_warning_threshold_mb
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SystemConfiguration':
+        """Create configuration from dictionary."""
+        # Convert camera intrinsics
+        intrinsics_data = data.get('camera_intrinsics', {})
+        camera_intrinsics = CameraIntrinsics(
+            fx=intrinsics_data.get('fx', 800.0),
+            fy=intrinsics_data.get('fy', 800.0),
+            cx=intrinsics_data.get('cx', 320.0),
+            cy=intrinsics_data.get('cy', 240.0),
+            distortion_coeffs=np.array(intrinsics_data.get('distortion_coeffs', [0, 0, 0, 0, 0]))
+        )
+
+        return cls(
+            camera_intrinsics=camera_intrinsics,
+            yolo_confidence_threshold=data.get('yolo_confidence_threshold', 0.5),
+            slam_min_matches=data.get('slam_min_matches', 50),
+            slam_recovery_attempts=data.get('slam_recovery_attempts', 5),
+            zone_confirmation_frames=data.get('zone_confirmation_frames', 3),
+            performance_target_fps=data.get('performance_target_fps', 15.0),
+            debug_enabled=data.get('debug_enabled', False),
+            log_level=data.get('log_level', 'INFO'),
+            slam_max_features=data.get('slam_max_features', 1000),
+            slam_lowe_ratio=data.get('slam_lowe_ratio', 0.7),
+            slam_ransac_threshold=data.get('slam_ransac_threshold', 1.0),
+            display_scale_factor=data.get('display_scale_factor', 1.0),
+            ui_response_timeout_ms=data.get('ui_response_timeout_ms', 100.0),
+            config_file_path=data.get('config_file_path', 'config/system_config.json'),
+            zone_file_path=data.get('zone_file_path', 'config/zones.json'),
+            log_file_path=data.get('log_file_path', 'logs/rzms.log'),
+            auto_save_enabled=data.get('auto_save_enabled', True),
+            log_rotation_size_mb=data.get('log_rotation_size_mb', 10),
+            log_retention_days=data.get('log_retention_days', 30),
+            performance_monitoring_enabled=data.get('performance_monitoring_enabled', True),
+            performance_log_interval_seconds=data.get('performance_log_interval_seconds', 60),
+            memory_usage_warning_threshold_mb=data.get('memory_usage_warning_threshold_mb', 500)
+        )

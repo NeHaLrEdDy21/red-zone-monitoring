@@ -6,6 +6,7 @@ person detection with configurable confidence thresholds.
 """
 
 import time
+import logging
 from typing import List, Optional, Dict, Any
 import numpy as np
 import cv2
@@ -18,6 +19,7 @@ except ImportError:
 from ..core.interfaces import DetectorInterface
 from ..core.data_models import Detection
 from ..utils.performance import PerformanceMonitor
+from ..utils.error_handling import get_error_handler, ComponentStatus
 
 
 class YOLODetector(DetectorInterface):
@@ -52,14 +54,24 @@ class YOLODetector(DetectorInterface):
         self.confidence_threshold = confidence_threshold
         self.performance_monitor = PerformanceMonitor()
         
+        # Initialize error handling
+        self.error_handler = get_error_handler()
+        self.error_handler.register_component("YOLO", is_critical=True, max_recovery_attempts=3)
+        self.error_handler.register_recovery_strategy("YOLO", self._recover_yolo)
+        
+        # Setup logging
+        self.logger = logging.getLogger("YOLODetector")
+        
         # Person class ID in COCO dataset (used by YOLO)
         self.person_class_id = 0
         
-        # Initialize model
+        # Initialize model with error handling
         try:
-            self.model = YOLO(model_path)
-            print(f"YOLO model loaded: {model_path}")
+            with self.error_handler.handle_component_operation("YOLO", "model_initialization"):
+                self.model = YOLO(model_path)
+                self.logger.info(f"YOLO model loaded: {model_path}")
         except Exception as e:
+            self.logger.error(f"Failed to load YOLO model from {model_path}: {e}")
             raise RuntimeError(f"Failed to load YOLO model from {model_path}: {e}")
         
         # Performance tracking
@@ -83,60 +95,77 @@ class YOLODetector(DetectorInterface):
         if frame is None or frame.size == 0:
             return []
         
+        # Check if component is operational
+        if not self.error_handler.is_component_operational("YOLO"):
+            self.logger.warning("YOLO component not operational, returning empty detections")
+            return []
+        
         self.performance_monitor.start_timing("yolo_detection")
         
         try:
-            # Run YOLO inference
-            results = self.model(frame, verbose=False)
-            
-            detections = []
-            
-            # Process results
-            for result in results:
-                if result.boxes is not None:
-                    boxes = result.boxes
-                    
-                    # Filter for person class and confidence threshold
-                    person_mask = (boxes.cls == self.person_class_id) & (boxes.conf >= self.confidence_threshold)
-                    
-                    if person_mask.any():
-                        # Extract person detections
-                        person_boxes = boxes.xyxy[person_mask].cpu().numpy()
-                        person_confidences = boxes.conf[person_mask].cpu().numpy()
+            with self.error_handler.handle_component_operation("YOLO", "person_detection"):
+                # Run YOLO inference
+                results = self.model(frame, verbose=False)
+                
+                detections = []
+                
+                # Process results
+                for result in results:
+                    if result.boxes is not None:
+                        boxes = result.boxes
                         
-                        for box, confidence in zip(person_boxes, person_confidences):
-                            x1, y1, x2, y2 = box
+                        # Filter for person class and confidence threshold
+                        person_mask = (boxes.cls == self.person_class_id) & (boxes.conf >= self.confidence_threshold)
+                        
+                        if person_mask.any():
+                            # Extract person detections
+                            person_boxes = boxes.xyxy[person_mask].cpu().numpy()
+                            person_confidences = boxes.conf[person_mask].cpu().numpy()
                             
-                            # Convert to (x, y, width, height) format
-                            bbox = (
-                                int(x1),
-                                int(y1), 
-                                int(x2 - x1),
-                                int(y2 - y1)
-                            )
-                            
-                            # Create detection object (center_point and bottom_center calculated automatically)
-                            detection = Detection(
-                                bbox=bbox,
-                                confidence=float(confidence)
-                            )
-                            
-                            detections.append(detection)
-            
-            # Update performance metrics
-            self._total_detections += len(detections)
-            self._total_frames += 1
-            
-            processing_time = self.performance_monitor.end_timing("yolo_detection")
-            
-            # Update FPS calculation
-            self._update_fps()
-            
-            return detections
-            
+                            for box, confidence in zip(person_boxes, person_confidences):
+                                x1, y1, x2, y2 = box
+                                
+                                # Convert to (x, y, width, height) format
+                                bbox = (
+                                    int(x1),
+                                    int(y1), 
+                                    int(x2 - x1),
+                                    int(y2 - y1)
+                                )
+                                
+                                # Create detection object (center_point and bottom_center calculated automatically)
+                                detection = Detection(
+                                    bbox=bbox,
+                                    confidence=float(confidence)
+                                )
+                                
+                                detections.append(detection)
+                
+                # Update performance metrics
+                self._total_detections += len(detections)
+                self._total_frames += 1
+                
+                processing_time = self.performance_monitor.end_timing("yolo_detection")
+                
+                # Update FPS calculation
+                self._update_fps()
+                
+                # Reset failure tracking on success
+                self._consecutive_failures = 0
+                self._last_successful_detection = time.time()
+                
+                return detections
+                
         except Exception as e:
             self.performance_monitor.end_timing("yolo_detection")
-            print(f"YOLO detection error: {e}")
+            self._consecutive_failures += 1
+            
+            # Report error to error handler
+            operational = self.error_handler.report_error("YOLO", e, "person_detection")
+            
+            if not operational:
+                self.logger.error(f"YOLO component failed, switching to degraded mode")
+            
             return []
     
     def set_confidence_threshold(self, threshold: float) -> None:
@@ -226,11 +255,36 @@ class YOLODetector(DetectorInterface):
         """
         try:
             dummy_frame = np.zeros(frame_shape, dtype=np.uint8)
-            print("Warming up YOLO model...")
+            self.logger.info("Warming up YOLO model...")
             self.detect_people(dummy_frame)
-            print("YOLO model warmup complete")
+            self.logger.info("YOLO model warmup complete")
         except Exception as e:
-            print(f"YOLO warmup failed: {e}")
+            self.logger.error(f"YOLO warmup failed: {e}")
+    
+    def _recover_yolo(self) -> bool:
+        """
+        Attempt to recover YOLO detector from failure.
+        
+        Returns:
+            True if recovery successful, False otherwise
+        """
+        try:
+            self.logger.info("Attempting YOLO recovery...")
+            
+            # Try to reinitialize the model
+            self.model = YOLO(self.model_path)
+            
+            # Test with a small dummy frame
+            dummy_frame = np.zeros((100, 100, 3), dtype=np.uint8)
+            test_results = self.model(dummy_frame, verbose=False)
+            
+            # If we get here without exception, recovery succeeded
+            self.logger.info("YOLO recovery successful")
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"YOLO recovery failed: {e}")
+            return False
 
 
 class MockYOLODetector(DetectorInterface):

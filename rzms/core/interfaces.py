@@ -7,7 +7,7 @@ and testing of components.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Optional, Tuple, Any
+from typing import List, Optional, Tuple, Any, Dict
 import numpy as np
 
 from .data_models import (
@@ -343,6 +343,16 @@ class ZoneManagerInterface(ABC):
         Requirements: 15.1
         """
         pass
+    
+    @abstractmethod
+    def get_all_zones(self) -> List[RedZone]:
+        """
+        Get all stored zones.
+        
+        Returns:
+            List of all RedZone objects
+        """
+        pass
 
 
 class ZoneMonitorInterface(ABC):
@@ -469,5 +479,125 @@ class UIHandlerInterface(ABC):
             Action command string
             
         Requirements: 13.5
+        """
+        pass
+
+
+class FrameRendererInterface(ABC):
+    """
+    Interface for frame rendering and visualization components.
+    
+    This interface defines methods for rendering debug overlays, zone visualizations,
+    and diagnostic information on video frames. Supports toggleable overlay components
+    for comprehensive debugging and monitoring.
+    
+    Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 11.1, 11.2, 11.3, 11.4, 11.5
+    """
+    
+    @abstractmethod
+    def render_frame(self, frame: np.ndarray, system_state: 'SystemState') -> np.ndarray:
+        """
+        Render frame with all enabled overlays.
+        
+        Args:
+            frame: Input video frame
+            system_state: Current system state with all component data
+            
+        Returns:
+            Frame with rendered overlays
+            
+        Requirements: 6.1, 6.4, 11.1, 11.4
+        """
+        pass
+    
+    @abstractmethod
+    def render_slam_debug(self, frame: np.ndarray, slam_result: 'SLAMResult') -> np.ndarray:
+        """
+        Render SLAM debugging overlays (keypoints, matches, pose axes).
+        
+        Args:
+            frame: Input video frame
+            slam_result: SLAM processing result with keypoints and matches
+            
+        Returns:
+            Frame with SLAM debug overlays
+            
+        Requirements: 6.1, 6.2, 11.1, 11.4
+        """
+        pass
+    
+    @abstractmethod
+    def render_zones(self, frame: np.ndarray, display_zones: List['DisplayZone'], 
+                    intrusions: List['Intrusion']) -> np.ndarray:
+        """
+        Render red zones and intrusion alerts.
+        
+        Args:
+            frame: Input video frame
+            display_zones: Zones projected to current camera view
+            intrusions: Current intrusion events
+            
+        Returns:
+            Frame with zone overlays and alerts
+            
+        Requirements: 6.4, 9.2, 11.3
+        """
+        pass
+    
+    @abstractmethod
+    def render_detections(self, frame: np.ndarray, tracked_people: List['TrackedPerson']) -> np.ndarray:
+        """
+        Render person detections and tracking information.
+        
+        Args:
+            frame: Input video frame
+            tracked_people: List of tracked people with bounding boxes
+            
+        Returns:
+            Frame with detection overlays
+            
+        Requirements: 1.1, 1.3, 11.1
+        """
+        pass
+    
+    @abstractmethod
+    def render_trajectory_map(self, camera_poses: List['CameraPose'], 
+                            zones: List['RedZone']) -> np.ndarray:
+        """
+        Render bird's-eye view trajectory map.
+        
+        Args:
+            camera_poses: History of camera poses
+            zones: Red zones in world coordinates
+            
+        Returns:
+            Bird's-eye view map image
+            
+        Requirements: 6.3, 6.5
+        """
+        pass
+    
+    @abstractmethod
+    def set_overlay_enabled(self, overlay_name: str, enabled: bool) -> None:
+        """
+        Toggle individual overlay components.
+        
+        Args:
+            overlay_name: Name of overlay component
+            enabled: Whether to enable the overlay
+            
+        Requirements: 11.5
+        """
+        pass
+    
+    @abstractmethod
+    def get_overlay_status(self) -> Dict[str, bool]:
+        """
+        Get status of all overlay components.
+        
+        Returns:
+            Dictionary mapping overlay names to enabled status
+            
+        Requirements: 11.5
         """
         pass

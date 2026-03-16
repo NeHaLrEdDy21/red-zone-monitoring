@@ -1,0 +1,47 @@
+{
+  "version": "1.0",
+  "created": "2026-03-16T14:47:47.068067",
+  "configuration": {
+    "camera_intrinsics": {
+      "fx": 800.0,
+      "fy": 800.0,
+      "cx": 320.0,
+      "cy": 240.0,
+      "distortion_coeffs": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "yolo_confidence_threshold": 0.5,
+    "slam_min_matches": 50,
+    "slam_recovery_attempts": 5,
+    "zone_confirmation_frames": 3,
+    "performance_target_fps": 15.0,
+    "debug_enabled": false,
+    "log_level": "INFO",
+    "slam_max_features": 1000,
+    "slam_lowe_ratio": 0.7,
+    "slam_ransac_threshold": 1.0,
+    "display_scale_factor": 1.0,
+    "ui_response_timeout_ms": 100.0,
+    "config_file_path": "config/system_config.json",
+    "zone_file_path": "config/zones.json",
+    "log_file_path": "logs/rzms.log",
+    "auto_save_enabled": true,
+    "log_rotation_size_mb": 10,
+    "log_retention_days": 30,
+    "performance_monitoring_enabled": true,
+    "performance_log_interval_seconds": 60,
+    "memory_usage_warning_threshold_mb": 500
+  },
+  "metadata": {
+    "saved_by": "ConfigurationManager",
+    "system_info": {
+      "platform": "nt",
+      "python_version": "3.11"
+    }
+  }
+}

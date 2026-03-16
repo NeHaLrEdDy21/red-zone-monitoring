@@ -1,0 +1,63 @@
+{
+  "version": "1.0",
+  "saved": "2026-03-16T15:18:17.336596",
+  "zones": [
+    {
+      "zone_id": "test_zone_1",
+      "world_points": [
+        [
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          3.0,
+          1.0,
+          0.0
+        ],
+        [
+          3.0,
+          3.0,
+          0.0
+        ],
+        [
+          1.0,
+          3.0,
+          0.0
+        ]
+      ],
+      "created_timestamp": 1773654497.3335896,
+      "name": "Red Zone"
+    },
+    {
+      "zone_id": "test_zone_2",
+      "world_points": [
+        [
+          5.0,
+          1.0,
+          0.0
+        ],
+        [
+          7.0,
+          1.0,
+          0.0
+        ],
+        [
+          6.0,
+          3.0,
+          0.0
+        ]
+      ],
+      "created_timestamp": 1773654497.3335896,
+      "name": "Red Zone"
+    }
+  ],
+  "metadata": {
+    "total_zones": 2,
+    "zone_ids": [
+      "test_zone_1",
+      "test_zone_2"
+    ],
+    "saved_by": "PersistenceManager"
+  }
+}
